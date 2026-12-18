@@ -78,10 +78,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$tokenInvalid && $errorMsg === '')
                         $pdo->rollBack();
                         $tokenInvalid = true;
                     } else {
-                        $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
+                        aits_ensure_security_tables($pdo);
+                        $newHash = aits_hash_password($newPassword);
 
                         $updStudentStmt = $pdo->prepare(
-                            'UPDATE students SET password = :password WHERE id = :id'
+                            'UPDATE students SET password = :password, session_version = session_version + 1 WHERE id = :id'
                         );
                         $updStudentStmt->execute([
                             ':password' => $newHash,
@@ -96,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$tokenInvalid && $errorMsg === '')
                         $markUsedStmt->execute([':sid' => (int)$lockedRow['student_id_fk']]);
 
                         $pdo->commit();
+                        aits_log_security_event($pdo, 'student_password_reset_completed', 'student', 'student#' . (int)$lockedRow['student_id_fk'], 'success', null, 'Password reset and prior sessions revoked');
 
                         $_SESSION['auth_flash_success'] = 'Your password has been reset successfully. Please login with your new password.';
                         header('Location: student-login.php');

@@ -360,14 +360,16 @@ require_once __DIR__ . '/includes/header.php';
                                 </label>
                                 <input type="file" id="dsAttachment" name="requirement_file" class="form-control aits-input" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.jpg,.jpeg,.png,.zip">
                                 <div class="extra-small text-muted mt-1">
-                                    Accepted formats: PDF, DOC/DOCX, XLS/XLSX, CSV, TXT, JPG, PNG, ZIP.
+                                    Accepted formats: PDF, DOC/DOCX, XLS/XLSX, CSV, TXT, JPG, PNG, ZIP. Stored in non-public access-restricted storage for order fulfillment only (see <a href="privacy-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal">Privacy Policy</a>).
                                 </div>
                             </div>
                             <div class="col-12">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" id="dsAcceptTerms" name="accept_terms" value="1" <?php echo !empty($formValues['accept_terms']) ? 'checked' : ''; ?> required>
                                     <label class="form-check-label extra-small text-secondary" for="dsAcceptTerms">
-                                        I understand that shown rates are indicative starting service charges, domain registration and third-party costs are separate, and this submission initiates an order review without automatic payment or completion.
+                                        I accept the <a href="terms-and-conditions.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Terms &amp; Conditions</a>,
+                                        <a href="privacy-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Privacy Policy</a>, and
+                                        <a href="refund-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Refund Policy</a>, and understand that displayed rates are indicative starting service charges, third-party/domain costs are separate, and this submission initiates an enquiry review.
                                     </label>
                                 </div>
                             </div>

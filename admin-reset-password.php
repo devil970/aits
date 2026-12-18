@@ -71,9 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$tokenInvalid && $errorMsg === '')
                         $pdo->rollBack();
                         $tokenInvalid = true;
                     } else {
-                        $pdo->prepare('UPDATE admins SET password_hash = :pw WHERE id = :id')
+                        aits_ensure_security_tables($pdo);
+                        $pdo->prepare('UPDATE admins SET password_hash = :pw, session_version = session_version + 1 WHERE id = :id')
                             ->execute([
-                                ':pw' => password_hash($newPassword, PASSWORD_DEFAULT),
+                                ':pw' => aits_hash_password($newPassword),
                                 ':id' => (int)$lockedRow['admin_id_fk'],
                             ]);
 
@@ -81,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$tokenInvalid && $errorMsg === '')
                             ->execute([':aid' => (int)$lockedRow['admin_id_fk']]);
 
                         $pdo->commit();
+                        aits_log_security_event($pdo, 'admin_password_reset_completed', 'admin', 'admin#' . (int)$lockedRow['admin_id_fk'], 'success', null, 'Admin password reset and active sessions invalidated');
 
                         $_SESSION['admin_flash_success'] = 'Admin password reset successfully! Please login with your new password.';
                         header('Location: admin-login.php');

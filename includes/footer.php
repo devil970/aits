@@ -158,19 +158,39 @@ $aitsBasePath      = $aitsBasePath ?? '';
 
         <!-- Bottom Bar: Copyright & Legal Links -->
         <div class="row align-items-center pt-4 gy-2">
-            <div class="col-md-7 text-center text-md-start">
+            <div class="col-md-5 text-center text-md-start">
                 <p class="small text-white-50 mb-0">
                     <?php echo aits_esc($aitsConfig['brand']['copyright']); ?>
                 </p>
             </div>
-            <div class="col-md-5 text-center text-md-end">
+            <div class="col-md-7 text-center text-md-end">
                 <ul class="list-inline mb-0 small aits-legal-links">
                     <li class="list-inline-item">
                         <a href="<?php echo aits_esc($aitsBasePath); ?>privacy-policy.php">Privacy Policy</a>
                     </li>
                     <li class="list-inline-item text-white-50" aria-hidden="true">•</li>
                     <li class="list-inline-item">
-                        <a href="<?php echo aits_esc($aitsBasePath); ?>terms-and-conditions.php">Terms and Conditions</a>
+                        <a href="<?php echo aits_esc($aitsBasePath); ?>terms-and-conditions.php">Terms</a>
+                    </li>
+                    <li class="list-inline-item text-white-50" aria-hidden="true">•</li>
+                    <li class="list-inline-item">
+                        <a href="<?php echo aits_esc($aitsBasePath); ?>refund-policy.php">Refund Policy</a>
+                    </li>
+                    <li class="list-inline-item text-white-50" aria-hidden="true">•</li>
+                    <li class="list-inline-item">
+                        <a href="<?php echo aits_esc($aitsBasePath); ?>disclaimer.php">Disclaimer</a>
+                    </li>
+                    <li class="list-inline-item text-white-50" aria-hidden="true">•</li>
+                    <li class="list-inline-item">
+                        <a href="<?php echo aits_esc($aitsBasePath); ?>cookie-policy.php">Cookies</a>
+                    </li>
+                    <li class="list-inline-item text-white-50" aria-hidden="true">•</li>
+                    <li class="list-inline-item">
+                        <a href="<?php echo aits_esc($aitsBasePath); ?>acceptable-use-policy.php">Acceptable Use</a>
+                    </li>
+                    <li class="list-inline-item text-white-50" aria-hidden="true">•</li>
+                    <li class="list-inline-item">
+                        <a href="<?php echo aits_esc($aitsBasePath); ?>data-deletion.php">Data Deletion</a>
                     </li>
                     <li class="list-inline-item text-white-50" aria-hidden="true">•</li>
                     <li class="list-inline-item">
@@ -181,6 +201,37 @@ $aitsBasePath      = $aitsBasePath ?? '';
         </div>
     </div>
 </footer>
+
+<!-- Essential Cookie & Privacy Notice Banner -->
+<div id="aitsCookieNotice" class="position-fixed bottom-0 start-0 end-0 p-3 d-none" style="z-index: 1080;" role="region" aria-label="Cookie Notice">
+    <div class="container">
+        <div class="bg-white border shadow-lg rounded-4 p-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+            <div class="text-secondary">
+                <i class="bi bi-shield-check text-royal me-1" aria-hidden="true"></i>
+                AITS uses strictly necessary session &amp; security cookies (zero advertising trackers). Review our
+                <a href="<?php echo aits_esc($aitsBasePath); ?>cookie-policy.php" class="text-royal fw-semibold">Cookie Policy</a> and
+                <a href="<?php echo aits_esc($aitsBasePath); ?>privacy-policy.php" class="text-royal fw-semibold">Privacy Policy</a>.
+            </div>
+            <button type="button" id="aitsAcceptCookieBtn" class="btn btn-sm btn-aits-primary rounded-pill px-4 fw-semibold">Got It</button>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    try {
+        var key = 'aits_cookie_notice_ack_v1';
+        var banner = document.getElementById('aitsCookieNotice');
+        var btn = document.getElementById('aitsAcceptCookieBtn');
+        if (banner && btn && !window.localStorage.getItem(key)) {
+            banner.classList.remove('d-none');
+            btn.addEventListener('click', function () {
+                try { window.localStorage.setItem(key, '1'); } catch (e) {}
+                banner.classList.add('d-none');
+            });
+        }
+    } catch (e) {}
+})();
+</script>
 
 <!-- Back to Top Button -->
 <button type="button" id="backToTopBtn" class="aits-back-to-top" aria-label="Back to top">

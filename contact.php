@@ -45,6 +45,8 @@ try {
                 $inquiryError = 'Please enter a subject (3 to 150 characters).';
             } elseif (mb_strlen($contactForm['message']) < 10 || mb_strlen($contactForm['message']) > 1500) {
                 $inquiryError = 'Please write a message of 10 to 1500 characters.';
+            } elseif (empty($_POST['accept_privacy'])) {
+                $inquiryError = 'Please confirm that you agree to our Privacy Policy and Terms & Conditions.';
             } else {
                 $pdo->beginTransaction();
                 try {
@@ -307,6 +309,18 @@ require_once __DIR__ . '/includes/header.php';
                                               maxlength="1500"
                                               required><?php echo aits_esc($contactForm['message']); ?></textarea>
                                     <div class="invalid-feedback">Please write a message of at least 10 characters.</div>
+                                </div>
+
+                                <div class="col-12">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="contactAcceptPrivacy" name="accept_privacy" value="1" required>
+                                        <label class="form-check-label extra-small text-secondary" for="contactAcceptPrivacy">
+                                            I agree to AITS processing my inquiry details solely to respond to this message in accordance with the
+                                            <a href="privacy-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Privacy Policy</a> and
+                                            <a href="terms-and-conditions.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Terms &amp; Conditions</a>. <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="invalid-feedback">Please confirm our Privacy Policy notice before sending.</div>
+                                    </div>
                                 </div>
 
                                 <div class="col-12 mt-3">

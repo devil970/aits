@@ -1,0 +1,33 @@
+# ============================================================================
+# AITS – Atharva IT Services
+# Apache Root Security Configuration (Hostinger & XAMPP Compatible)
+# ============================================================================
+
+Options -Indexes
+
+# Block access to hidden dotfiles (.git, .env, .htaccess, etc.)
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule "(^|/)\." - [F,L]
+</IfModule>
+
+# Block sensitive config, backup, SQL, composer, and Markdown documentation files
+<FilesMatch "\.(sql|log|bak|old|orig|env|ini|sh|bat|md|lock)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Allow,Deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<FilesMatch "^(composer\.json|composer\.lock|connection\.php)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Allow,Deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

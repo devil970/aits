@@ -398,6 +398,18 @@ $academicData = $aitsConfig['academic_services'];
                                               maxlength="1000"></textarea>
                                 </div>
 
+                                <div class="col-12">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="acadAcceptPrivacy" name="accept_privacy" value="1" required>
+                                        <label class="form-check-label extra-small text-secondary" for="acadAcceptPrivacy">
+                                            I accept the <a href="privacy-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Privacy Policy</a>,
+                                            <a href="terms-and-conditions.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Terms &amp; Conditions</a>, and
+                                            <a href="disclaimer.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Academic Integrity Disclaimer</a>. <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="invalid-feedback">Please confirm the privacy and academic integrity terms to proceed.</div>
+                                    </div>
+                                </div>
+
                                 <div class="col-12 mt-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
                                     <button type="submit" class="btn btn-aits-primary btn-lg px-5 py-3 rounded-pill fw-semibold">
                                         Submit Enquiry <i class="bi bi-check2-circle ms-2" aria-hidden="true"></i>

@@ -305,13 +305,93 @@ if ($student !== null) {
                 }
 
                 if (empty($actionErrors)) {
-                    $updPw = $pdo->prepare('UPDATE students SET password = :password WHERE id = :id');
+                    aits_ensure_security_tables($pdo);
+                    $updPw = $pdo->prepare('UPDATE students SET password = :password, session_version = session_version + 1 WHERE id = :id');
                     $updPw->execute([
-                        ':password' => password_hash($newPassword, PASSWORD_DEFAULT),
+                        ':password' => aits_hash_password($newPassword),
                         ':id'       => $studentPk,
                     ]);
+                    $svStmt = $pdo->prepare('SELECT session_version FROM students WHERE id = :id LIMIT 1');
+                    $svStmt->execute([':id' => $studentPk]);
+                    $_SESSION['student_auth']['session_version'] = max(1, (int)$svStmt->fetchColumn());
                     session_regenerate_id(true);
+                    aits_log_security_event($pdo, 'student_password_changed', 'student', (string)$student['student_id'], 'success', null, 'Student changed password and invalidated prior sessions');
                     $_SESSION['dash_flash_success'] = 'Your account password has been updated securely.';
+                    header('Location: student-dashboard.php?tab=profile');
+                    exit;
+                }
+            } elseif ($action === 'resend_verification_email') {
+                aits_ensure_security_tables($pdo);
+                if (!empty($student['email_verified_at'])) {
+                    $_SESSION['dash_flash_success'] = 'Your email address is already verified.';
+                } else {
+                    $rawTok = bin2hex(random_bytes(32));
+                    $pdo->prepare("UPDATE student_account_actions SET status = 'cancelled' WHERE student_id_fk = :sid AND action_type = 'email_verify' AND status = 'pending'")
+                        ->execute([':sid' => $studentPk]);
+                    $pdo->prepare(
+                        "INSERT INTO student_account_actions (student_id_fk, action_type, token_hash, status, expires_at)
+                         VALUES (:sid, 'email_verify', :th, 'pending', DATE_ADD(NOW(), INTERVAL 24 HOUR))"
+                    )->execute([
+                        ':sid' => $studentPk,
+                        ':th'  => hash('sha256', $rawTok),
+                    ]);
+                    $verifyUrl = aits_base_url() . '/verify-email.php?token=' . urlencode($rawTok);
+                    $mailRes = aits_send_notification($pdo, 'announcement', (string)$student['email'], (string)$student['full_name'], [
+                        'student_name'       => (string)$student['full_name'],
+                        'announcement_title' => 'Verify Your AITS Email Address (' . (string)$student['student_id'] . ')',
+                        'announcement_body'  => "Confirm your email address within 24 hours by visiting:\n\n{$verifyUrl}",
+                    ], ['force' => true]);
+                    $_SESSION[$mailRes['ok'] ? 'dash_flash_success' : 'dash_flash_error'] = !empty($mailRes['ok'])
+                        ? 'Verification email sent to ' . (string)$student['email'] . '.'
+                        : 'Unable to send verification email right now. Please try again later.';
+                }
+                header('Location: student-dashboard.php?tab=' . urlencode($activeTab));
+                exit;
+            } elseif ($action === 'update_marketing_consent') {
+                $activeTab = 'profile';
+                aits_ensure_security_tables($pdo);
+                $optIn = !empty($_POST['marketing_consent']) ? 1 : 0;
+                $pdo->prepare('UPDATE students SET marketing_consent = :mc WHERE id = :id')
+                    ->execute([':mc' => $optIn, ':id' => $studentPk]);
+                aits_log_security_event($pdo, 'student_consent_updated', 'student', (string)$student['student_id'], 'success', null, 'marketing_consent=' . $optIn);
+                $_SESSION['dash_flash_success'] = $optIn
+                    ? 'You have opted in to AITS program & training update emails.'
+                    : 'Your optional marketing consent has been withdrawn.';
+                header('Location: student-dashboard.php?tab=profile');
+                exit;
+            } elseif ($action === 'logout_all_sessions') {
+                aits_ensure_security_tables($pdo);
+                $pdo->prepare('UPDATE students SET session_version = session_version + 1 WHERE id = :id')
+                    ->execute([':id' => $studentPk]);
+                aits_log_security_event($pdo, 'student_logout_all_sessions', 'student', (string)$student['student_id'], 'success', null, 'All active student sessions signed out');
+                aits_logout_student_session();
+                header('Location: student-login.php?session_revoked=1');
+                exit;
+            } elseif ($action === 'request_account_deletion') {
+                $activeTab = 'profile';
+                aits_ensure_security_tables($pdo);
+                $reason = mb_substr(trim((string)($_POST['deletion_reason'] ?? '')), 0, 450);
+                $confirmDel = !empty($_POST['confirm_deletion_request']);
+                if (!$confirmDel) {
+                    $flashError = 'Please tick the confirmation box before submitting an account deletion request.';
+                } else {
+                    $existsStmt = $pdo->prepare("SELECT COUNT(*) FROM student_account_actions WHERE student_id_fk = :sid AND action_type = 'account_deletion' AND status = 'pending'");
+                    $existsStmt->execute([':sid' => $studentPk]);
+                    if ((int)$existsStmt->fetchColumn() > 0) {
+                        $_SESSION['dash_flash_error'] = 'An account & data deletion request is already pending review.';
+                    } else {
+                        $pdo->prepare(
+                            "INSERT INTO student_account_actions (student_id_fk, action_type, reason_text, status)
+                             VALUES (:sid, 'account_deletion', :reason, 'pending')"
+                        )->execute([
+                            ':sid'    => $studentPk,
+                            ':reason' => $reason !== '' ? $reason : 'Requested via Student Dashboard',
+                        ]);
+                        $pdo->prepare('UPDATE students SET deletion_requested_at = NOW() WHERE id = :id')
+                            ->execute([':id' => $studentPk]);
+                        aits_log_security_event($pdo, 'student_deletion_requested', 'student', (string)$student['student_id'], 'alert', (string)$student['email'], 'Student submitted account deletion request');
+                        $_SESSION['dash_flash_success'] = 'Your account & personal data deletion request has been logged for review in accordance with our Data Deletion Policy.';
+                    }
                     header('Location: student-dashboard.php?tab=profile');
                     exit;
                 }
@@ -480,6 +560,20 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="alert alert-danger rounded-3 mb-4" role="alert">
                     <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
                     <?php echo aits_esc($flashError); ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if (empty($student['email_verified_at'])): ?>
+                <div class="alert alert-info rounded-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2 small" role="status">
+                    <div>
+                        <i class="bi bi-envelope-exclamation-fill me-2" aria-hidden="true"></i>
+                        <strong>Verify Your Email Address:</strong> Confirm <strong><?php echo aits_esc($student['email']); ?></strong> using the link sent to your inbox so you never miss application or offer letter notices.
+                    </div>
+                    <form method="POST" action="student-dashboard.php?tab=<?php echo urlencode($activeTab); ?>" class="d-inline">
+                        <?php echo aits_csrf_field(); ?>
+                        <input type="hidden" name="action" value="resend_verification_email">
+                        <button type="submit" class="btn btn-sm btn-aits-primary rounded-pill px-3 fw-semibold">Resend Verification Link</button>
+                    </form>
                 </div>
             <?php endif; ?>
 
@@ -1236,6 +1330,98 @@ require_once __DIR__ . '/includes/header.php';
                                     </div>
                                 </div>
                             </form>
+                        </div>
+
+                        <!-- Privacy, Email Verification & Consent Settings -->
+                        <div class="aits-card p-4 mt-4">
+                            <h2 class="h5 fw-bold text-navy mb-3 pb-2 border-bottom">
+                                <i class="bi bi-person-check me-2 text-royal" aria-hidden="true"></i>Email Verification &amp; Communication Consent
+                            </h2>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-3 border-bottom">
+                                <div>
+                                    <div class="fw-semibold text-navy small">Registered Email Status: <?php echo aits_esc($student['email']); ?></div>
+                                    <div class="extra-small text-muted">
+                                        <?php echo !empty($student['email_verified_at'])
+                                            ? 'Verified on ' . aits_esc((string)$student['email_verified_at'])
+                                            : 'Pending confirmation — please check your inbox.'; ?>
+                                    </div>
+                                </div>
+                                <?php if (!empty($student['email_verified_at'])): ?>
+                                    <span class="badge rounded-pill bg-success-subtle text-success px-3 py-2"><i class="bi bi-patch-check-fill me-1"></i>Verified</span>
+                                <?php else: ?>
+                                    <form method="POST" action="student-dashboard.php?tab=profile" class="d-inline">
+                                        <?php echo aits_csrf_field(); ?>
+                                        <input type="hidden" name="action" value="resend_verification_email">
+                                        <button type="submit" class="btn btn-sm btn-aits-primary rounded-pill px-3">Send Verification Link</button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+
+                            <form method="POST" action="student-dashboard.php?tab=profile">
+                                <?php echo aits_csrf_field(); ?>
+                                <input type="hidden" name="action" value="update_marketing_consent">
+                                <div class="form-check form-switch mb-3">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="dashMarketingConsent" name="marketing_consent" value="1" <?php echo !empty($student['marketing_consent']) ? 'checked' : ''; ?>>
+                                    <label class="form-check-label small text-secondary" for="dashMarketingConsent">
+                                        Receive optional AITS training announcements, workshops, and scholarship/program newsletters. Essential account/application notices are sent separately as required.
+                                    </label>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-aits-outline rounded-pill px-4 fw-semibold">Save Consent Preference</button>
+                            </form>
+                        </div>
+
+                        <!-- Session Security & Data Deletion Card -->
+                        <div class="aits-card p-4 mt-4 border-danger-subtle">
+                            <h2 class="h5 fw-bold text-navy mb-3 pb-2 border-bottom">
+                                <i class="bi bi-shield-exclamation me-2 text-danger" aria-hidden="true"></i>Session Security &amp; Account Deletion
+                            </h2>
+                            <div class="mb-4 pb-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div>
+                                    <div class="fw-semibold text-navy small">Active Device Sessions</div>
+                                    <div class="extra-small text-muted">Sign out from every browser and device where your student account is currently logged in.</div>
+                                </div>
+                                <form method="POST" action="student-dashboard.php?tab=profile">
+                                    <?php echo aits_csrf_field(); ?>
+                                    <input type="hidden" name="action" value="logout_all_sessions">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">
+                                        <i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i>Logout From All Devices
+                                    </button>
+                                </form>
+                            </div>
+
+                            <?php if (!empty($student['deletion_requested_at'])): ?>
+                                <div class="alert alert-warning small rounded-3 mb-0">
+                                    <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>
+                                    Your account &amp; personal data deletion request (submitted <?php echo aits_esc((string)$student['deletion_requested_at']); ?>) is currently pending review.
+                                    See <a href="data-deletion.php" class="fw-semibold text-navy">Data Deletion Policy</a>.
+                                </div>
+                            <?php else: ?>
+                                <form method="POST" action="student-dashboard.php?tab=profile" class="row g-2">
+                                    <?php echo aits_csrf_field(); ?>
+                                    <input type="hidden" name="action" value="request_account_deletion">
+                                    <div class="col-12">
+                                        <div class="fw-semibold text-navy small">Request Account &amp; Personal Data Deletion</div>
+                                        <p class="extra-small text-muted mb-2">
+                                            You may request deletion of your AITS student profile and saved resumes under applicable data protection law. Review details in our
+                                            <a href="data-deletion.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Data Deletion Policy</a>.
+                                        </p>
+                                    </div>
+                                    <div class="col-12">
+                                        <input type="text" name="deletion_reason" class="form-control aits-input" maxlength="450" placeholder="Optional reason for deletion request">
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="confirmDeletionReq" name="confirm_deletion_request" value="1" required>
+                                            <label class="form-check-label extra-small text-secondary" for="confirmDeletionReq">
+                                                I confirm that I want to request permanent deactivation and deletion/anonymization of my personal profile data.
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="col-12 mt-2">
+                                        <button type="submit" class="btn btn-sm btn-danger rounded-pill px-4 fw-semibold">Submit Deletion Request</button>
+                                    </div>
+                                </form>
+                            <?php endif; ?>
                         </div>
                     <?php endif; ?>
 

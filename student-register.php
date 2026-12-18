@@ -21,9 +21,10 @@ $formData = [
     'college_name'    => '',
     'university_name' => '',
     'course'          => '',
-    'academic_year'   => '',
-    'specialization'  => '',
-    'accept_terms'    => false,
+    'academic_year'     => '',
+    'specialization'    => '',
+    'accept_terms'      => false,
+    'marketing_consent' => false,
 ];
 
 $fieldErrors = [];
@@ -42,8 +43,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $formData['university_name'] = trim((string)($_POST['university_name'] ?? ''));
         $formData['course']          = trim((string)($_POST['course'] ?? ''));
         $formData['academic_year']   = trim((string)($_POST['academic_year'] ?? ''));
-        $formData['specialization']  = trim((string)($_POST['specialization'] ?? ''));
-        $formData['accept_terms']    = isset($_POST['accept_terms']) && $_POST['accept_terms'] === '1';
+        $formData['specialization']    = trim((string)($_POST['specialization'] ?? ''));
+        $formData['accept_terms']      = isset($_POST['accept_terms']) && $_POST['accept_terms'] === '1';
+        $formData['marketing_consent'] = isset($_POST['marketing_consent']) && $_POST['marketing_consent'] === '1';
 
         $password        = (string)($_POST['password'] ?? '');
         $confirmPassword = (string)($_POST['confirm_password'] ?? '');
@@ -144,8 +146,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 if (empty($fieldErrors)) {
-                    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+                    aits_ensure_security_tables($pdo);
+                    $passwordHash = aits_hash_password($password);
                     $generatedStudentId = '';
+                    $newStudentPk = 0;
+                    $rawVerifyToken = bin2hex(random_bytes(32));
 
                     $pdo->beginTransaction();
                     try {
@@ -155,28 +160,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'INSERT INTO students (
                                 student_id, full_name, email, mobile, date_of_birth, gender,
                                 college_name, university_name, course, academic_year, specialization,
-                                password, account_status
+                                password, account_status, marketing_consent, consent_accepted_at
                             ) VALUES (
                                 :student_id, :full_name, :email, :mobile, :date_of_birth, :gender,
                                 :college_name, :university_name, :course, :academic_year, :specialization,
-                                :password, :account_status
+                                :password, :account_status, :marketing_consent, NOW()
                             )'
                         );
 
                         $insertStmt->execute([
-                            ':student_id'      => $generatedStudentId,
-                            ':full_name'       => $formData['full_name'],
-                            ':email'           => $formData['email'],
-                            ':mobile'          => $normalizedMobile,
-                            ':date_of_birth'   => $formData['date_of_birth'],
-                            ':gender'          => $formData['gender'] !== '' ? $formData['gender'] : null,
-                            ':college_name'    => $formData['college_name'],
-                            ':university_name' => $formData['university_name'],
-                            ':course'          => $formData['course'],
-                            ':academic_year'   => $formData['academic_year'],
-                            ':specialization'  => $formData['specialization'] !== '' ? $formData['specialization'] : null,
-                            ':password'        => $passwordHash,
-                            ':account_status'  => 'active',
+                            ':student_id'        => $generatedStudentId,
+                            ':full_name'         => $formData['full_name'],
+                            ':email'             => $formData['email'],
+                            ':mobile'            => $normalizedMobile,
+                            ':date_of_birth'     => $formData['date_of_birth'],
+                            ':gender'            => $formData['gender'] !== '' ? $formData['gender'] : null,
+                            ':college_name'      => $formData['college_name'],
+                            ':university_name'   => $formData['university_name'],
+                            ':course'            => $formData['course'],
+                            ':academic_year'     => $formData['academic_year'],
+                            ':specialization'    => $formData['specialization'] !== '' ? $formData['specialization'] : null,
+                            ':password'          => $passwordHash,
+                            ':account_status'    => 'active',
+                            ':marketing_consent' => $formData['marketing_consent'] ? 1 : 0,
+                        ]);
+
+                        $newStudentPk = (int)$pdo->lastInsertId();
+                        $pdo->prepare(
+                            "INSERT INTO student_account_actions (student_id_fk, action_type, token_hash, status, expires_at)
+                             VALUES (:sid, 'email_verify', :th, 'pending', DATE_ADD(NOW(), INTERVAL 24 HOUR))"
+                        )->execute([
+                            ':sid' => $newStudentPk,
+                            ':th'  => hash('sha256', $rawVerifyToken),
                         ]);
 
                         $pdo->commit();
@@ -187,7 +202,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw $txError;
                     }
 
-                    // Send automatic registration confirmation (with Student ID) & welcome email via Hostinger SMTP
+                    aits_log_security_event(
+                        $pdo,
+                        'student_registered',
+                        'student',
+                        $generatedStudentId,
+                        'success',
+                        $formData['email'],
+                        'Account registered (marketing_consent=' . ($formData['marketing_consent'] ? '1' : '0') . ')'
+                    );
+
+                    // Send automatic registration confirmation, email verification link & welcome email via Hostinger SMTP
+                    $verifyUrl = aits_base_url() . '/verify-email.php?token=' . urlencode($rawVerifyToken);
                     $emailData = [
                         'student_name' => $formData['full_name'],
                         'student_id'   => $generatedStudentId,
@@ -215,6 +241,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $formData['full_name'],
                             $emailData,
                             ['event_key' => 'welcome_' . $generatedStudentId]
+                        );
+
+                        aits_send_notification(
+                            $pdo,
+                            'announcement',
+                            $formData['email'],
+                            $formData['full_name'],
+                            [
+                                'student_name'       => $formData['full_name'],
+                                'announcement_title' => 'Verify Your AITS Email Address (' . $generatedStudentId . ')',
+                                'announcement_body'  => "Please confirm your registered email address within 24 hours by opening this verification link:\n\n{$verifyUrl}",
+                            ],
+                            ['event_key' => 'verify_' . $generatedStudentId, 'force' => true]
                         );
                     } catch (Throwable $mailErr) {
                         error_log('AITS Post-Registration Email Error: ' . $mailErr->getMessage());
@@ -568,7 +607,7 @@ require_once __DIR__ . '/includes/header.php';
                                     </div>
 
                                     <div class="col-12 mt-3">
-                                        <div class="form-check">
+                                        <div class="form-check mb-2">
                                             <input class="form-check-input <?php echo isset($fieldErrors['accept_terms']) ? 'is-invalid' : ''; ?>"
                                                    type="checkbox"
                                                    value="1"
@@ -578,14 +617,26 @@ require_once __DIR__ . '/includes/header.php';
                                                    required>
                                             <label class="form-check-label small text-secondary" for="acceptTerms">
                                                 I accept the
-                                                <a href="terms-and-conditions.php" target="_blank" rel="noopener noreferrer" class="fw-semibold text-royal">Terms and Conditions</a>
-                                                and
-                                                <a href="privacy-policy.php" target="_blank" rel="noopener noreferrer" class="fw-semibold text-royal">Privacy Policy</a>
-                                                of AITS – Atharva IT Services. <span class="text-danger">*</span>
+                                                <a href="terms-and-conditions.php" target="_blank" rel="noopener noreferrer" class="fw-semibold text-royal">Terms and Conditions</a>,
+                                                <a href="privacy-policy.php" target="_blank" rel="noopener noreferrer" class="fw-semibold text-royal">Privacy Policy</a>, and
+                                                <a href="acceptable-use-policy.php" target="_blank" rel="noopener noreferrer" class="fw-semibold text-royal">Acceptable Use Policy</a>
+                                                for creating and operating my AITS student account. <span class="text-danger">*</span>
                                             </label>
                                             <div class="invalid-feedback">
-                                                <?php echo aits_esc($fieldErrors['accept_terms'] ?? 'Please accept the Terms and Conditions to continue.'); ?>
+                                                <?php echo aits_esc($fieldErrors['accept_terms'] ?? 'Please accept the Terms and Conditions and Privacy Policy to continue.'); ?>
                                             </div>
+                                        </div>
+
+                                        <div class="form-check">
+                                            <input class="form-check-input"
+                                                   type="checkbox"
+                                                   value="1"
+                                                   id="marketingConsent"
+                                                   name="marketing_consent"
+                                                   <?php echo $formData['marketing_consent'] ? 'checked' : ''; ?>>
+                                            <label class="form-check-label small text-secondary" for="marketingConsent">
+                                                <strong>(Optional)</strong> Keep me informed by email about new workshops, training batches, and internship announcements from AITS – Atharva IT Services. You can withdraw consent anytime from your profile.
+                                            </label>
                                         </div>
                                     </div>
                                 </div>

@@ -579,7 +579,10 @@ require_once __DIR__ . '/includes/header.php';
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" id="heAcceptTerms" name="accept_terms" value="1" <?php echo !empty($formValues['accept_terms']) ? 'checked' : ''; ?> required>
                                     <label class="form-check-label extra-small text-secondary" for="heAcceptTerms">
-                                        I understand that these are AITS service plans (not official Hostinger plans), resource limits apply, uptime is not guaranteed, and submitting this enquiry does not automatically activate hosting or process payment.
+                                        I accept the <a href="terms-and-conditions.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Terms &amp; Conditions</a>,
+                                        <a href="privacy-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Privacy Policy</a>,
+                                        <a href="acceptable-use-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Acceptable Use Policy</a>, and
+                                        <a href="refund-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Refund Policy</a>, and understand that these are AITS service plans with resource limits, no guaranteed uptime, and manual enquiry review without automatic activation or payment.
                                     </label>
                                 </div>
                             </div>

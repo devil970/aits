@@ -26,6 +26,16 @@ function aits_log_admin_activity(PDO $pdo, array $admin, string $actionType, str
         ':desc' => mb_substr($description, 0, 255),
         ':ip'   => $ip !== '' ? $ip : null,
     ]);
+
+    aits_log_security_event(
+        $pdo,
+        'admin_' . $actionType,
+        'admin',
+        (string)($admin['username'] ?? 'admin'),
+        'success',
+        null,
+        $description
+    );
 }
 
 /**

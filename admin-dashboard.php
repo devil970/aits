@@ -3,13 +3,14 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/admin_helpers.php';
 require_once __DIR__ . '/includes/admin_hosting_section.php';
 require_once __DIR__ . '/includes/admin_digital_services_section.php';
+require_once __DIR__ . '/includes/admin_security_section.php';
 require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/pdf_generator.php';
 
 $admin = aits_require_admin_auth();
 $pdo   = aits_get_pdo();
 
-$sections = ['overview', 'site', 'programs', 'training', 'students', 'applications', 'documents', 'hosting', 'digital_services', 'inquiries', 'admins'];
+$sections = ['overview', 'site', 'programs', 'training', 'students', 'applications', 'documents', 'hosting', 'digital_services', 'inquiries', 'admins', 'security'];
 $activeSection = isset($_GET['section']) ? trim((string)$_GET['section']) : 'overview';
 if (!in_array($activeSection, $sections, true)) {
     $activeSection = 'overview';
@@ -48,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         // 1. Sync Default Programs, Training & FAQs into CMS tables
         if ($action === 'sync_cms_defaults') {
+            aits_require_admin_capability($pdo, $admin, 'manage_site_settings');
             if (!$cmsTablesReady) {
                 throw new RuntimeException('Please import database/005_create_admin_cms_tables.sql first.');
             }
@@ -65,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 2. Save Website CMS, Branding, SEO, Contact & Social Settings
         if ($action === 'save_site_settings') {
+            aits_require_admin_capability($pdo, $admin, 'manage_site_settings');
             if (!aits_table_exists($pdo, 'site_settings')) {
                 throw new RuntimeException('Please import database/005_create_admin_cms_tables.sql first.');
             }
@@ -92,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 3. Save (Create / Update) Internship Program
         if ($action === 'save_program') {
+            aits_require_admin_capability($pdo, $admin, 'manage_programs');
             if (!aits_table_exists($pdo, 'internship_programs')) {
                 throw new RuntimeException('Please import database/005_create_admin_cms_tables.sql first.');
             }
@@ -164,6 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 4. Delete / Toggle Internship Program
         if ($action === 'delete_program') {
+            aits_require_admin_capability($pdo, $admin, 'manage_programs');
             $progId = (int)($_POST['program_id'] ?? 0);
             $pdo->prepare('DELETE FROM internship_programs WHERE id = :id')->execute([':id' => $progId]);
             aits_log_admin_activity($pdo, $admin, 'delete_program', "Deleted internship program ID #{$progId}");
@@ -173,6 +178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'toggle_program_field') {
+            aits_require_admin_capability($pdo, $admin, 'manage_programs');
             $progId = (int)($_POST['program_id'] ?? 0);
             $field  = $_POST['field'] === 'is_featured' ? 'is_featured' : 'is_active';
             $pdo->prepare("UPDATE internship_programs SET `{$field}` = 1 - `{$field}` WHERE id = :id")->execute([':id' => $progId]);
@@ -183,6 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 5. Save / Delete Training Module
         if ($action === 'save_training') {
+            aits_require_admin_capability($pdo, $admin, 'manage_programs');
             $trId  = (int)($_POST['training_id'] ?? 0);
             $title = trim((string)($_POST['title'] ?? ''));
             $icon  = trim((string)($_POST['icon'] ?? 'bi-code-slash'));
@@ -209,6 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'delete_training') {
+            aits_require_admin_capability($pdo, $admin, 'manage_programs');
             $pdo->prepare('DELETE FROM training_modules WHERE id = :id')->execute([':id' => (int)($_POST['training_id'] ?? 0)]);
             $_SESSION['admin_dash_flash_success'] = 'Training category deleted.';
             header('Location: admin-dashboard.php?section=training');
@@ -217,6 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 6. Save / Delete FAQ
         if ($action === 'save_faq') {
+            aits_require_admin_capability($pdo, $admin, 'manage_programs');
             $faqId = (int)($_POST['faq_id'] ?? 0);
             $q     = trim((string)($_POST['question'] ?? ''));
             $a     = trim((string)($_POST['answer'] ?? ''));
@@ -240,6 +249,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'delete_faq') {
+            aits_require_admin_capability($pdo, $admin, 'manage_programs');
             $pdo->prepare('DELETE FROM site_faqs WHERE id = :id')->execute([':id' => (int)($_POST['faq_id'] ?? 0)]);
             $_SESSION['admin_dash_flash_success'] = 'FAQ deleted.';
             header('Location: admin-dashboard.php?section=training');
@@ -248,6 +258,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 7. Update Student Account Status or Academic Info
         if ($action === 'update_student_admin') {
+            aits_require_admin_capability($pdo, $admin, 'manage_students');
             $sid    = (int)($_POST['student_pk'] ?? 0);
             $status = trim((string)($_POST['account_status'] ?? 'active'));
             $course = trim((string)($_POST['course'] ?? ''));
@@ -270,6 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 8. Update Enrollment Progress & Status
         if ($action === 'update_enrollment') {
+            aits_require_admin_capability($pdo, $admin, 'manage_applications');
             $enrId  = (int)($_POST['enrollment_id'] ?? 0);
             $prog   = max(0, min(100, (int)($_POST['progress_percent'] ?? 0)));
             $status = trim((string)($_POST['internship_status'] ?? 'active'));
@@ -286,6 +298,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 9. Mark Assignment Completed + Send Project Completion Notification
         if ($action === 'complete_assignment') {
+            aits_require_admin_capability($pdo, $admin, 'manage_applications');
             $asgnId = (int)($_POST['assignment_id'] ?? 0);
             $stmt = $pdo->prepare(
                 'SELECT a.*, s.student_id, s.full_name, s.email
@@ -315,6 +328,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 10. Revoke / Restore Student Document
         if ($action === 'toggle_document_status') {
+            aits_require_admin_capability($pdo, $admin, 'issue_documents');
             $docId = (int)($_POST['doc_id'] ?? 0);
             $newSt = $_POST['new_status'] === 'revoked' ? 'revoked' : 'active';
             $pdo->prepare('UPDATE student_documents SET status = :st WHERE id = :id')
@@ -327,6 +341,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 11. Update Contact Inquiry & Optional Email Reply
         if ($action === 'update_inquiry') {
+            aits_require_admin_capability($pdo, $admin, 'manage_inquiries');
             $inqId  = (int)($_POST['inquiry_id'] ?? 0);
             $status = trim((string)($_POST['status'] ?? 'in_progress'));
             $notes  = trim((string)($_POST['admin_notes'] ?? ''));
@@ -357,15 +372,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        // 12. Create Additional Admin Account
+        // 12. Create Additional Admin Account (Super Admin Only)
         if ($action === 'create_admin') {
-            if ($admin['role'] !== 'super_admin') {
-                throw new RuntimeException('Only super administrators can create new admin accounts.');
-            }
+            aits_require_admin_capability($pdo, $admin, 'manage_admins');
             $fullName = trim((string)($_POST['full_name'] ?? ''));
             $username = strtolower(trim((string)($_POST['username'] ?? '')));
             $email    = strtolower(trim((string)($_POST['email'] ?? '')));
-            $role     = $_POST['role'] === 'coordinator' ? 'coordinator' : 'super_admin';
+            $roleIn   = strtolower(trim((string)($_POST['role'] ?? 'staff')));
+            $role     = in_array($roleIn, ['super_admin', 'admin', 'staff', 'coordinator'], true) ? $roleIn : 'staff';
             $pass     = (string)($_POST['password'] ?? '');
 
             if (mb_strlen($fullName) < 2 || !preg_match('/^[a-z0-9_.-]{3,40}$/', $username) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -375,39 +389,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Password must be 8+ chars with uppercase, lowercase, number, and symbol.');
             }
             $pdo->prepare('INSERT INTO admins (username, email, full_name, password_hash, role, is_active) VALUES (:u, :e, :n, :p, :r, 1)')
-                ->execute([':u' => $username, ':e' => $email, ':n' => $fullName, ':p' => password_hash($pass, PASSWORD_DEFAULT), ':r' => $role]);
+                ->execute([':u' => $username, ':e' => $email, ':n' => $fullName, ':p' => aits_hash_password($pass), ':r' => $role]);
             aits_log_admin_activity($pdo, $admin, 'create_admin', "Created {$role} account: {$username}");
-            $_SESSION['admin_dash_flash_success'] = "Administrator '{$username}' created.";
+            $_SESSION['admin_dash_flash_success'] = "Administrator '{$username}' ({$role}) created.";
             header('Location: admin-dashboard.php?section=admins');
             exit;
         }
 
         if ($action === 'toggle_admin_status') {
+            aits_require_admin_capability($pdo, $admin, 'manage_admins');
             $targetId = (int)($_POST['target_admin_id'] ?? 0);
             if ($targetId === (int)$admin['id']) {
                 throw new RuntimeException('You cannot deactivate your own active admin session.');
             }
-            $pdo->prepare('UPDATE admins SET is_active = 1 - is_active WHERE id = :id')->execute([':id' => $targetId]);
-            aits_log_admin_activity($pdo, $admin, 'toggle_admin', "Toggled active state for admin #{$targetId}");
+            $pdo->prepare('UPDATE admins SET is_active = 1 - is_active, session_version = session_version + 1 WHERE id = :id')
+                ->execute([':id' => $targetId]);
+            aits_log_admin_activity($pdo, $admin, 'toggle_admin', "Toggled active state and revoked sessions for admin #{$targetId}");
             $_SESSION['admin_dash_flash_success'] = 'Administrator status updated.';
             header('Location: admin-dashboard.php?section=admins');
             exit;
         }
 
         if ($action === 'change_admin_password') {
+            aits_require_admin_capability($pdo, $admin, 'manage_own_2fa');
             $curr = (string)($_POST['current_password'] ?? '');
             $newP = (string)($_POST['new_password'] ?? '');
             $conf = (string)($_POST['confirm_password'] ?? '');
 
-            $hash = (string)$pdo->query('SELECT password_hash FROM admins WHERE id = ' . (int)$admin['id'])->fetchColumn();
+            $pwStmt = $pdo->prepare('SELECT password_hash FROM admins WHERE id = :id LIMIT 1');
+            $pwStmt->execute([':id' => (int)$admin['id']]);
+            $hash = (string)$pwStmt->fetchColumn();
             if (!password_verify($curr, $hash)) {
                 throw new RuntimeException('Current password is incorrect.');
             }
             if (!aits_is_strong_password($newP) || !hash_equals($newP, $conf)) {
                 throw new RuntimeException('New password must meet strength rules and match confirmation.');
             }
-            $pdo->prepare('UPDATE admins SET password_hash = :p WHERE id = :id')
-                ->execute([':p' => password_hash($newP, PASSWORD_DEFAULT), ':id' => (int)$admin['id']]);
+            $pdo->prepare('UPDATE admins SET password_hash = :p, session_version = session_version + 1 WHERE id = :id')
+                ->execute([':p' => aits_hash_password($newP), ':id' => (int)$admin['id']]);
+            $verStmt = $pdo->prepare('SELECT session_version FROM admins WHERE id = :id LIMIT 1');
+            $verStmt->execute([':id' => (int)$admin['id']]);
+            $_SESSION['admin_auth']['session_version'] = max(1, (int)$verStmt->fetchColumn());
             session_regenerate_id(true);
             aits_log_admin_activity($pdo, $admin, 'change_password', 'Changed own admin password.');
             $_SESSION['admin_dash_flash_success'] = 'Your admin password has been updated.';
@@ -422,8 +444,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (in_array($action, ['save_digital_service', 'update_digital_order'], true)) {
             aits_handle_admin_digital_services_post($pdo, $admin, $action);
         }
+
+        if (in_array($action, ['regenerate_totp_secret', 'enable_totp_2fa', 'disable_totp_2fa', 'create_db_backup', 'verify_db_backup', 'unlock_rate_limit', 'process_deletion_request'], true)) {
+            aits_handle_admin_security_post($pdo, $admin, $action);
+        }
     } catch (Throwable $e) {
-        $_SESSION['admin_dash_flash_error'] = $e->getMessage();
+        error_log('AITS Admin Dashboard Action Error: ' . $e->getMessage());
+        $_SESSION['admin_dash_flash_error'] = ($e instanceof RuntimeException)
+            ? $e->getMessage()
+            : 'Unable to complete this administrative action right now.';
         header('Location: admin-dashboard.php?section=' . urlencode($activeSection));
         exit;
     }
@@ -1310,26 +1339,31 @@ require_once __DIR__ . '/includes/header.php';
                     <?php aits_render_admin_digital_services_section($pdo, $admin); ?>
 
                 <?php elseif ($activeSection === 'admins'): ?>
-                    <?php $adminsRows = $pdo->query('SELECT id, username, email, full_name, role, is_active, created_at FROM admins ORDER BY id ASC')->fetchAll(); ?>
+                    <?php $adminsRows = $pdo->query('SELECT id, username, email, full_name, role, is_active, totp_enabled, created_at FROM admins ORDER BY id ASC')->fetchAll(); ?>
                     <div class="row g-4 mb-4">
                         <div class="col-md-6">
                             <div class="aits-card p-4 h-100">
-                                <h2 class="h5 fw-bold text-navy mb-3 pb-2 border-bottom">Create Admin / Coordinator</h2>
-                                <form method="POST" action="admin-dashboard.php?section=admins" class="row g-2">
-                                    <?php echo aits_csrf_field(); ?>
-                                    <input type="hidden" name="action" value="create_admin">
-                                    <div class="col-12"><input type="text" name="full_name" class="form-control aits-input" placeholder="Full Name" required></div>
-                                    <div class="col-6"><input type="text" name="username" class="form-control aits-input" placeholder="Username" required></div>
-                                    <div class="col-6">
-                                        <select name="role" class="form-select aits-input">
-                                            <option value="coordinator">Coordinator</option>
-                                            <option value="super_admin">Super Admin</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-12"><input type="email" name="email" class="form-control aits-input" placeholder="Email" required></div>
-                                    <div class="col-12"><input type="password" name="password" class="form-control aits-input" placeholder="Strong Password (8+ chars)" minlength="8" required></div>
-                                    <div class="col-12 mt-2"><button type="submit" class="btn btn-aits-primary rounded-pill px-4 w-100 fw-semibold">Create Admin</button></div>
-                                </form>
+                                <h2 class="h5 fw-bold text-navy mb-3 pb-2 border-bottom">Create Admin / Staff Account</h2>
+                                <?php if (aits_admin_role_has_permission((string)$admin['role'], 'manage_admins')): ?>
+                                    <form method="POST" action="admin-dashboard.php?section=admins" class="row g-2">
+                                        <?php echo aits_csrf_field(); ?>
+                                        <input type="hidden" name="action" value="create_admin">
+                                        <div class="col-12"><input type="text" name="full_name" class="form-control aits-input" placeholder="Full Name" required></div>
+                                        <div class="col-6"><input type="text" name="username" class="form-control aits-input" placeholder="Username" required></div>
+                                        <div class="col-6">
+                                            <select name="role" class="form-select aits-input">
+                                                <option value="staff">Staff / Service Manager</option>
+                                                <option value="admin">Admin (Operations)</option>
+                                                <option value="super_admin">Super Admin (Full Control)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-12"><input type="email" name="email" class="form-control aits-input" placeholder="Email" required></div>
+                                        <div class="col-12"><input type="password" name="password" class="form-control aits-input" placeholder="Strong Password (8+ chars)" minlength="8" required></div>
+                                        <div class="col-12 mt-2"><button type="submit" class="btn btn-aits-primary rounded-pill px-4 w-100 fw-semibold">Create Admin Account</button></div>
+                                    </form>
+                                <?php else: ?>
+                                    <div class="alert alert-light border small text-secondary mb-0">Only <strong>Super Administrators</strong> can create or deactivate administrator accounts.</div>
+                                <?php endif; ?>
                             </div>
                         </div>
 
@@ -1353,7 +1387,7 @@ require_once __DIR__ . '/includes/header.php';
                         <div class="table-responsive">
                             <table class="table align-middle small mb-0">
                                 <thead class="table-light extra-small text-muted">
-                                    <tr><th>Username &amp; Name</th><th>Email</th><th>Role</th><th>Status</th><th class="text-end">Action</th></tr>
+                                    <tr><th>Username &amp; Name</th><th>Email</th><th>Role</th><th>2FA</th><th>Status</th><th class="text-end">Action</th></tr>
                                 </thead>
                                 <tbody>
                                     <?php foreach ($adminsRows as $ar): ?>
@@ -1365,12 +1399,17 @@ require_once __DIR__ . '/includes/header.php';
                                             <td><?php echo aits_esc($ar['email']); ?></td>
                                             <td><span class="badge rounded-pill text-bg-light border"><?php echo aits_esc($ar['role']); ?></span></td>
                                             <td>
+                                                <span class="badge rounded-pill <?php echo !empty($ar['totp_enabled']) ? 'bg-success-subtle text-success' : 'bg-light text-muted border'; ?>">
+                                                    <?php echo !empty($ar['totp_enabled']) ? '2FA On' : 'Off'; ?>
+                                                </span>
+                                            </td>
+                                            <td>
                                                 <span class="badge rounded-pill <?php echo $ar['is_active'] ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'; ?>">
                                                     <?php echo $ar['is_active'] ? 'Active' : 'Inactive'; ?>
                                                 </span>
                                             </td>
                                             <td class="text-end">
-                                                <?php if ((int)$ar['id'] !== (int)$admin['id']): ?>
+                                                <?php if ((int)$ar['id'] !== (int)$admin['id'] && aits_admin_role_has_permission((string)$admin['role'], 'manage_admins')): ?>
                                                     <form method="POST" action="admin-dashboard.php?section=admins">
                                                         <?php echo aits_csrf_field(); ?>
                                                         <input type="hidden" name="action" value="toggle_admin_status">
@@ -1380,7 +1419,7 @@ require_once __DIR__ . '/includes/header.php';
                                                         </button>
                                                     </form>
                                                 <?php else: ?>
-                                                    <span class="extra-small text-muted">Current Session</span>
+                                                    <span class="extra-small text-muted"><?php echo (int)$ar['id'] === (int)$admin['id'] ? 'Current Session' : 'Super Admin Only'; ?></span>
                                                 <?php endif; ?>
                                             </td>
                                         </tr>
@@ -1389,6 +1428,9 @@ require_once __DIR__ . '/includes/header.php';
                             </table>
                         </div>
                     </div>
+
+                <?php elseif ($activeSection === 'security'): ?>
+                    <?php aits_render_admin_security_section($pdo, $admin); ?>
                 <?php endif; ?>
 
             </div>

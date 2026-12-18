@@ -26,7 +26,8 @@ $adminSidebarItems = [
     ['key' => 'email_logs',       'label' => 'Email Logs & Queue',    'icon' => 'bi-journal-text',      'href' => 'admin-email.php?tab=logs'],
     ['key' => 'announcements',    'label' => 'Announcements',         'icon' => 'bi-megaphone',         'href' => 'admin-email.php?tab=announcements'],
     ['key' => 'templates',        'label' => 'Email Templates',       'icon' => 'bi-envelope-paper',    'href' => 'admin-email.php?tab=templates'],
-    ['key' => 'admins',           'label' => 'Admins & Audit Log',    'icon' => 'bi-shield-lock',       'href' => 'admin-dashboard.php?section=admins'],
+    ['key' => 'admins',           'label' => 'Admins & Audit Log',    'icon' => 'bi-people-fill',       'href' => 'admin-dashboard.php?section=admins'],
+    ['key' => 'security',         'label' => 'Security, 2FA & Backups','icon' => 'bi-shield-lock',      'href' => 'admin-dashboard.php?section=security'],
 ];
 ?>
 <aside class="aits-card p-3">

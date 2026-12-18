@@ -25,40 +25,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 $pdo = aits_get_pdo();
-                if (!aits_table_exists($pdo, 'student_password_resets')) {
-                    throw new RuntimeException('Password reset table is not initialized. Please import database/002_create_password_resets_table.sql.');
-                }
+                aits_ensure_security_tables($pdo);
 
-                if ($isEmail) {
-                    $stmt = $pdo->prepare('SELECT id, full_name, email, account_status FROM students WHERE email = :email LIMIT 1');
-                    $stmt->execute([':email' => strtolower($identifierValue)]);
+                $rl = aits_check_rate_limit($pdo, 'student_forgot_password', $identifierValue, 5);
+                if (!empty($rl['blocked'])) {
+                    $errorMsg = 'Too many password reset requests. Please try again in ' . (int)$rl['retry_minutes'] . ' minute(s).';
+                } elseif (!aits_table_exists($pdo, 'student_password_resets')) {
+                    error_log('AITS Forgot Password Error: student_password_resets table missing.');
+                    $errorMsg = 'Password reset service is not yet initialized.';
                 } else {
-                    $stmt = $pdo->prepare('SELECT id, full_name, email, account_status FROM students WHERE mobile = :mobile LIMIT 1');
-                    $stmt->execute([':mobile' => $normalizedMobile]);
-                }
-                $student = $stmt->fetch();
+                    aits_record_rate_limit_failure($pdo, 'student_forgot_password', $identifierValue, 5, 15);
+                    if ($isEmail) {
+                        $stmt = $pdo->prepare('SELECT id, student_id, full_name, email, account_status FROM students WHERE email = :email LIMIT 1');
+                        $stmt->execute([':email' => strtolower($identifierValue)]);
+                    } else {
+                        $stmt = $pdo->prepare('SELECT id, student_id, full_name, email, account_status FROM students WHERE mobile = :mobile LIMIT 1');
+                        $stmt->execute([':mobile' => $normalizedMobile]);
+                    }
+                    $student = $stmt->fetch();
 
-                if ($student && $student['account_status'] === 'active') {
-                    $rawToken = aits_issue_password_reset_token($pdo, 'student_password_resets', 'student_id_fk', (int)$student['id']);
-                    if ($rawToken !== null) {
-                        $resetUrl = aits_base_url() . '/reset-password.php?token=' . urlencode($rawToken);
-                        $sent = aits_send_password_reset_email(
-                            (string)$student['email'],
-                            (string)$student['full_name'],
-                            $resetUrl,
-                            'Student'
-                        );
-                        if (!$sent) {
-                            error_log('AITS Student Password Reset mail delivery failed for student ID #' . (int)$student['id']);
+                    if ($student && $student['account_status'] === 'active') {
+                        $rawToken = aits_issue_password_reset_token($pdo, 'student_password_resets', 'student_id_fk', (int)$student['id']);
+                        if ($rawToken !== null) {
+                            $resetUrl = aits_base_url() . '/reset-password.php?token=' . urlencode($rawToken);
+                            $sent = aits_send_password_reset_email(
+                                (string)$student['email'],
+                                (string)$student['full_name'],
+                                $resetUrl,
+                                'Student'
+                            );
+                            if (!$sent) {
+                                error_log('AITS Student Password Reset mail delivery failed for student ID #' . (int)$student['id']);
+                            }
+                            aits_log_security_event($pdo, 'student_password_reset_requested', 'student', (string)$student['student_id'], 'success', (string)$student['email'], 'Password reset link issued');
                         }
                     }
-                }
 
-                $successNotice = 'If an active student account matches those details, a password reset link has been sent to the registered email address. Please check your inbox and spam folder (valid for 30 minutes).';
-                $identifierValue = '';
+                    $successNotice = 'If an active student account matches those details, a password reset link has been sent to the registered email address. Please check your inbox and spam folder (valid for 30 minutes).';
+                    $identifierValue = '';
+                }
             } catch (Throwable $e) {
                 error_log('AITS Forgot Password Error: ' . $e->getMessage());
-                $errorMsg = $e->getMessage();
+                $errorMsg = 'Unable to process password reset request right now. Please try again later.';
             }
         }
     }

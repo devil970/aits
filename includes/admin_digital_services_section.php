@@ -17,6 +17,7 @@ function aits_handle_admin_digital_services_post(PDO $pdo, array $admin, string 
     aits_ensure_digital_services_tables($pdo);
 
     if ($action === 'save_digital_service') {
+        aits_require_admin_capability($pdo, $admin, 'manage_pricing');
         $svcId      = (int)($_POST['service_id'] ?? 0);
         $svcName    = trim((string)($_POST['service_name'] ?? ''));
         $shortDesc  = trim((string)($_POST['short_desc'] ?? ''));
@@ -69,6 +70,7 @@ function aits_handle_admin_digital_services_post(PDO $pdo, array $admin, string 
     }
 
     if ($action === 'update_digital_order') {
+        aits_require_admin_capability($pdo, $admin, 'manage_digital_orders');
         $orderId    = (int)($_POST['order_id'] ?? 0);
         $status     = strtolower(trim((string)($_POST['status'] ?? 'pending')));
         $quoteRaw   = trim((string)($_POST['quoted_price_inr'] ?? ''));

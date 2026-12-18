@@ -22,40 +22,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 $pdo = aits_get_pdo();
-                if (!aits_table_exists($pdo, 'admin_password_resets')) {
-                    throw new RuntimeException('Admin password reset table is not initialized. Please import database/006_create_admin_password_resets.sql.');
-                }
+                aits_ensure_security_tables($pdo);
+                $rl = aits_check_rate_limit($pdo, 'admin_forgot_password', $identifierValue, 5);
+                if (!empty($rl['blocked'])) {
+                    $errorMsg = 'Too many password reset requests. Please try again in ' . (int)$rl['retry_minutes'] . ' minute(s).';
+                } elseif (!aits_table_exists($pdo, 'admin_password_resets')) {
+                    error_log('AITS Admin Password Reset Error: admin_password_resets table missing.');
+                    $errorMsg = 'Password reset service is not yet initialized.';
+                } else {
+                    aits_record_rate_limit_failure($pdo, 'admin_forgot_password', $identifierValue, 5, 15);
+                    $stmt = $pdo->prepare(
+                        'SELECT id, username, full_name, email, is_active
+                         FROM admins
+                         WHERE username = :u OR email = :e
+                         LIMIT 1'
+                    );
+                    $stmt->execute([':u' => $identifierValue, ':e' => $identifierValue]);
+                    $admin = $stmt->fetch();
 
-                $stmt = $pdo->prepare(
-                    'SELECT id, full_name, email, is_active
-                     FROM admins
-                     WHERE username = :u OR email = :e
-                     LIMIT 1'
-                );
-                $stmt->execute([':u' => $identifierValue, ':e' => $identifierValue]);
-                $admin = $stmt->fetch();
-
-                if ($admin && (int)$admin['is_active'] === 1) {
-                    $rawToken = aits_issue_password_reset_token($pdo, 'admin_password_resets', 'admin_id_fk', (int)$admin['id']);
-                    if ($rawToken !== null) {
-                        $resetUrl = aits_base_url() . '/admin-reset-password.php?token=' . urlencode($rawToken);
-                        $sent = aits_send_password_reset_email(
-                            (string)$admin['email'],
-                            (string)$admin['full_name'],
-                            $resetUrl,
-                            'Administrator'
-                        );
-                        if (!$sent) {
-                            error_log('AITS Admin Password Reset mail delivery failed for admin ID #' . (int)$admin['id']);
+                    if ($admin && (int)$admin['is_active'] === 1) {
+                        $rawToken = aits_issue_password_reset_token($pdo, 'admin_password_resets', 'admin_id_fk', (int)$admin['id']);
+                        if ($rawToken !== null) {
+                            $resetUrl = aits_base_url() . '/admin-reset-password.php?token=' . urlencode($rawToken);
+                            $sent = aits_send_password_reset_email(
+                                (string)$admin['email'],
+                                (string)$admin['full_name'],
+                                $resetUrl,
+                                'Administrator'
+                            );
+                            if (!$sent) {
+                                error_log('AITS Admin Password Reset mail delivery failed for admin ID #' . (int)$admin['id']);
+                            }
+                            aits_log_security_event($pdo, 'admin_password_reset_requested', 'admin', (string)$admin['username'], 'success', null, 'Password reset email requested');
                         }
                     }
-                }
 
-                $successNotice = 'If an active administrator account matches that username or email, a password reset link has been sent (valid for 30 minutes).';
-                $identifierValue = '';
+                    $successNotice = 'If an active administrator account matches that username or email, a password reset link has been sent (valid for 30 minutes).';
+                    $identifierValue = '';
+                }
             } catch (Throwable $e) {
                 error_log('AITS Admin Forgot Password Error: ' . $e->getMessage());
-                $errorMsg = $e->getMessage();
+                $errorMsg = 'Unable to process password reset request right now. Please try again later.';
             }
         }
     }

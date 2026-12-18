@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         // 1. Save SMTP Settings
         if ($action === 'save_smtp_settings') {
+            aits_require_admin_capability($pdo, $admin, 'manage_emails');
             $activeTab = 'smtp';
             $host  = trim((string)($_POST['smtp_host'] ?? 'smtp.hostinger.com'));
             $port  = (int)($_POST['smtp_port'] ?? 465);
@@ -94,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 2. Test SMTP Handshake
         if ($action === 'test_smtp_connection') {
+            aits_require_admin_capability($pdo, $admin, 'manage_emails');
             $res = aits_test_smtp_connection($pdo);
             if ($res['ok']) {
                 $_SESSION['admin_email_flash_success'] = $res['message'];
@@ -106,6 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 3. Send Test Email
         if ($action === 'send_test_email') {
+            aits_require_admin_capability($pdo, $admin, 'manage_emails');
             $testTo = trim((string)($_POST['test_recipient'] ?? ''));
             $smtp   = aits_load_smtp_settings($pdo);
             $res = aits_send_notification(
@@ -131,6 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 4. Approve Application + Generate Offer Letter PDF + Email Student
         if ($action === 'approve_application') {
+            aits_require_admin_capability($pdo, $admin, 'issue_documents');
             $appId    = (int)($_POST['application_id'] ?? 0);
             $duration = trim((string)($_POST['duration_text'] ?? '4 – 8 Weeks'));
             $attachPdf = !empty($_POST['attach_pdf']);
@@ -280,6 +284,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 5. Reject Application + Email Student
         if ($action === 'reject_application') {
+            aits_require_admin_capability($pdo, $admin, 'manage_applications');
             $appId   = (int)($_POST['application_id'] ?? 0);
             $remarks = trim((string)($_POST['remarks'] ?? ''));
 
@@ -324,6 +329,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 6. Training Enrollment or Project Assignment Notification
         if ($action === 'assign_training_or_project') {
+            aits_require_admin_capability($pdo, $admin, 'manage_applications');
             $studentPk  = (int)($_POST['student_id_fk'] ?? 0);
             $assignType = trim((string)($_POST['assignment_type'] ?? 'training'));
             $title      = trim((string)($_POST['title'] ?? ''));
@@ -375,6 +381,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 7. Complete Program & Issue Official Certificate PDF + QR (Dashboard Only – NOT emailed)
         if ($action === 'issue_certificate') {
+            aits_require_admin_capability($pdo, $admin, 'issue_documents');
             $studentPk  = (int)($_POST['student_id_fk'] ?? 0);
             $certType   = trim((string)($_POST['certificate_type'] ?? 'internship_certificate'));
             $progTitle  = trim((string)($_POST['program_title'] ?? ''));
@@ -492,6 +499,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 8. Retry Failed Email Log
         if ($action === 'retry_email_log') {
+            aits_require_admin_capability($pdo, $admin, 'manage_emails');
             $logId = (int)($_POST['log_id'] ?? 0);
             $res = aits_retry_failed_email($pdo, $logId);
             $_SESSION[$res['ok'] ? 'admin_email_flash_success' : 'admin_email_flash_error'] =
@@ -502,6 +510,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 9. Queue Announcement (Individual / Selected / All Active)
         if ($action === 'queue_announcement') {
+            aits_require_admin_capability($pdo, $admin, 'manage_emails');
             $targetMode = trim((string)($_POST['target_mode'] ?? 'selected'));
             $title      = trim((string)($_POST['announcement_title'] ?? ''));
             $body       = trim((string)($_POST['announcement_body'] ?? ''));
@@ -534,6 +543,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 10. Process Pending Batch Manually
         if ($action === 'process_queue_batch') {
+            aits_require_admin_capability($pdo, $admin, 'manage_emails');
             $batchResult = aits_process_email_queue_batch($pdo);
             $_SESSION['admin_email_flash_success'] = $batchResult['message'];
             header('Location: admin-email.php?tab=announcements');
@@ -542,6 +552,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 11. Save Notification Preferences & Custom Templates
         if ($action === 'save_preferences') {
+            aits_require_admin_capability($pdo, $admin, 'manage_emails');
             $enabledTypes = (array)($_POST['enabled_types'] ?? []);
             $subjects     = (array)($_POST['custom_subject'] ?? []);
             $intros       = (array)($_POST['custom_intro'] ?? []);
@@ -570,7 +581,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     } catch (Throwable $e) {
-        $_SESSION['admin_email_flash_error'] = $e->getMessage();
+        error_log('AITS Admin Email Action Error: ' . $e->getMessage());
+        $_SESSION['admin_email_flash_error'] = ($e instanceof RuntimeException)
+            ? $e->getMessage()
+            : 'Unable to complete the requested email/document action right now.';
         header('Location: admin-email.php?tab=' . urlencode($activeTab));
         exit;
     }

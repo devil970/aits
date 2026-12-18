@@ -20,6 +20,13 @@ if (!$isAdmin && !$isStudent) {
     exit;
 }
 
+if ($isAdmin) {
+    $currentAdmin = aits_require_admin_auth();
+}
+if ($isStudent && !$isAdmin) {
+    $currentStudent = aits_require_student_auth();
+}
+
 $docCode = trim((string)($_GET['code'] ?? ''));
 if ($docCode === '' || preg_match('/^[A-Za-z0-9\-_]{3,32}$/', $docCode) !== 1) {
     http_response_code(400);
@@ -61,6 +68,16 @@ try {
 
     $downloadName = preg_replace('/[^A-Za-z0-9\-_.]/', '_', basename($absFile));
     $disposition  = (isset($_GET['inline']) && $_GET['inline'] === '1') ? 'inline' : 'attachment';
+
+    aits_log_security_event(
+        $pdo,
+        'document_downloaded',
+        $isAdmin ? 'admin' : 'student',
+        $isAdmin ? (string)($currentAdmin['username'] ?? 'admin') : (string)($doc['student_id'] ?? 'student'),
+        'success',
+        (string)$doc['document_code'],
+        'Protected PDF downloaded (' . $disposition . ')'
+    );
 
     header('Content-Type: application/pdf');
     header('Content-Disposition: ' . $disposition . '; filename="' . $downloadName . '"');

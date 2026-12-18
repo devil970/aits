@@ -20,6 +20,10 @@ if (isset($_GET['logged_out']) && $_GET['logged_out'] === '1') {
     $infoNotice = 'Please login to access your student dashboard.';
 } elseif (isset($_GET['status_error']) && $_GET['status_error'] === '1') {
     $infoNotice = 'Your session is no longer active. Please contact AITS support or login again.';
+} elseif (isset($_GET['timeout']) && $_GET['timeout'] === '1') {
+    $infoNotice = 'Your session expired due to inactivity. Please login again.';
+} elseif (isset($_GET['session_revoked']) && $_GET['session_revoked'] === '1') {
+    $infoNotice = 'All active sessions were signed out or your password was updated. Please login again.';
 }
 
 $identifierValue = '';
@@ -39,53 +43,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 $pdo = aits_get_pdo();
-                $student = null;
+                aits_ensure_security_tables($pdo);
 
-                if (filter_var($identifierValue, FILTER_VALIDATE_EMAIL)) {
-                    $stmt = $pdo->prepare(
-                        'SELECT id, student_id, full_name, email, mobile, password, account_status
-                         FROM students
-                         WHERE email = :email
-                         LIMIT 1'
-                    );
-                    $stmt->execute([':email' => strtolower($identifierValue)]);
-                    $student = $stmt->fetch();
+                $rl = aits_check_rate_limit($pdo, 'student_login', $identifierValue, 5);
+                if (!empty($rl['blocked'])) {
+                    $loginError = 'Too many failed login attempts. Please wait ' . (int)$rl['retry_minutes'] . ' minute(s) before trying again.';
+                    aits_log_security_event($pdo, 'student_login_blocked', 'student', $identifierValue, 'blocked', null, 'Blocked by student login rate limit');
                 } else {
-                    $normalizedMobile = aits_normalize_indian_mobile($identifierValue);
-                    if ($normalizedMobile !== null) {
+                    $student = null;
+
+                    if (filter_var($identifierValue, FILTER_VALIDATE_EMAIL)) {
                         $stmt = $pdo->prepare(
-                            'SELECT id, student_id, full_name, email, mobile, password, account_status
+                            'SELECT id, student_id, full_name, email, mobile, password, account_status, email_verified_at, session_version
                              FROM students
-                             WHERE mobile = :mobile
+                             WHERE email = :email
                              LIMIT 1'
                         );
-                        $stmt->execute([':mobile' => $normalizedMobile]);
+                        $stmt->execute([':email' => strtolower($identifierValue)]);
                         $student = $stmt->fetch();
-                    }
-                }
-
-                if (!$student || !password_verify($password, (string)$student['password'])) {
-                    $loginError = 'Invalid Email/Mobile Number or Password.';
-                } elseif ($student['account_status'] !== 'active') {
-                    $statusLabel = ucfirst((string)$student['account_status']);
-                    $loginError = "Your account status is currently '{$statusLabel}'. Please contact AITS support for assistance.";
-                } else {
-                    // Rehash password transparently if PHP algorithm parameters upgrade in future
-                    if (password_needs_rehash((string)$student['password'], PASSWORD_DEFAULT)) {
-                        $rehashStmt = $pdo->prepare('UPDATE students SET password = :password WHERE id = :id');
-                        $rehashStmt->execute([
-                            ':password' => password_hash($password, PASSWORD_DEFAULT),
-                            ':id'       => (int)$student['id'],
-                        ]);
+                    } else {
+                        $normalizedMobile = aits_normalize_indian_mobile($identifierValue);
+                        if ($normalizedMobile !== null) {
+                            $stmt = $pdo->prepare(
+                                'SELECT id, student_id, full_name, email, mobile, password, account_status, email_verified_at, session_version
+                                 FROM students
+                                 WHERE mobile = :mobile
+                                 LIMIT 1'
+                            );
+                            $stmt->execute([':mobile' => $normalizedMobile]);
+                            $student = $stmt->fetch();
+                        }
                     }
 
-                    aits_login_student_session($student, $rememberChecked);
-                    header('Location: student-dashboard.php');
-                    exit;
+                    if (!$student || !password_verify($password, (string)$student['password'])) {
+                        $locked = aits_record_rate_limit_failure($pdo, 'student_login', $identifierValue, 5, 15);
+                        aits_log_security_event($pdo, 'student_login_failed', 'student', $identifierValue, 'failure', null, 'Invalid student email/mobile or password');
+                        $loginError = $locked
+                            ? 'Too many failed login attempts. Sign-in is temporarily locked for 15 minutes.'
+                            : 'Invalid Email/Mobile Number or Password.';
+                    } elseif ($student['account_status'] !== 'active') {
+                        $statusLabel = ucfirst((string)$student['account_status']);
+                        aits_log_security_event($pdo, 'student_login_inactive', 'student', (string)$student['student_id'], 'blocked', null, 'Account status=' . $statusLabel);
+                        $loginError = "Your account status is currently '{$statusLabel}'. Please contact AITS support for assistance.";
+                    } else {
+                        aits_clear_rate_limit($pdo, 'student_login', $identifierValue);
+                        // Rehash password transparently to Argon2id when upgrading legacy bcrypt hashes
+                        if (aits_password_needs_upgrade((string)$student['password'])) {
+                            $rehashStmt = $pdo->prepare('UPDATE students SET password = :password WHERE id = :id');
+                            $rehashStmt->execute([
+                                ':password' => aits_hash_password($password),
+                                ':id'       => (int)$student['id'],
+                            ]);
+                        }
+
+                        aits_login_student_session($student, $rememberChecked);
+                        aits_log_security_event($pdo, 'student_login_success', 'student', (string)$student['student_id'], 'success', (string)$student['email'], 'Student authenticated successfully');
+                        header('Location: student-dashboard.php');
+                        exit;
+                    }
                 }
             } catch (Throwable $e) {
                 error_log('AITS Student Login Error: ' . $e->getMessage());
-                $loginError = $e->getMessage();
+                $loginError = 'Unable to sign in right now due to a temporary server issue. Please try again shortly.';
             }
         }
     }

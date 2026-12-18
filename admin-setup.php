@@ -24,7 +24,8 @@ try {
         }
     }
 } catch (Throwable $e) {
-    $errorMsg = $e->getMessage();
+    error_log('AITS Admin Setup Init Error: ' . $e->getMessage());
+    $errorMsg = 'Unable to verify administrator setup status right now. Please try again later.';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$setupLocked && $errorMsg === '') {
@@ -64,9 +65,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$setupLocked && $errorMsg === '') 
                         ':u' => $username,
                         ':e' => $email,
                         ':n' => $fullName,
-                        ':p' => password_hash($password, PASSWORD_DEFAULT),
+                        ':p' => aits_hash_password($password),
                     ]);
                     $pdo->commit();
+                    aits_ensure_security_tables($pdo);
+                    aits_log_security_event($pdo, 'admin_initial_setup', 'admin', $username, 'success', $email, 'Initial super_admin account provisioned');
                     $_SESSION['admin_flash_success'] = 'Administrator account created! Please login below.';
                     header('Location: admin-login.php');
                     exit;
@@ -75,7 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$setupLocked && $errorMsg === '') 
                 if (isset($pdo) && $pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                $errorMsg = 'Could not create admin account: ' . $e->getMessage();
+                error_log('AITS Admin Setup Create Error: ' . $e->getMessage());
+                $errorMsg = 'Could not create admin account right now. Please check server configuration or try again.';
             }
         }
     }

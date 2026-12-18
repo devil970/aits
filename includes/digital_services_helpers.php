@@ -381,8 +381,16 @@ function aits_process_digital_attachment(?array $file): array
     }
 
     $origName = basename((string)($file['name'] ?? 'attachment'));
+    if (preg_match('/\.(php\d*|phtml|phar|exe|sh|bat|cmd|ps1|pl|py|cgi|asp|aspx|jsp|js|html?|svg)\b/i', $origName)) {
+        return ['ok' => false, 'error' => 'Executable or double-extension filenames are not permitted.'];
+    }
     $origName = preg_replace('/[^A-Za-z0-9._\- ]/', '_', $origName) ?? 'attachment';
     $ext      = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+
+    $headBytes = (string)@file_get_contents($tmpName, false, null, 0, 2048);
+    if ($headBytes === '' || preg_match('/<\?(?:php|=)|\b__halt_compiler\s*\(/i', $headBytes)) {
+        return ['ok' => false, 'error' => 'Potentially unsafe script payload detected in uploaded attachment.'];
+    }
 
     $allowedExts = [
         'pdf'  => ['application/pdf'],

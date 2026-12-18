@@ -21,6 +21,7 @@ function aits_handle_admin_hosting_post(PDO $pdo, array $admin, string $action):
 
     // 1. Toggle Service Compliance Mode (Draft / Disabled / Active)
     if ($action === 'save_hosting_mode') {
+        aits_require_admin_capability($pdo, $admin, 'manage_pricing');
         $mode = strtolower(trim((string)($_POST['hosting_service_mode'] ?? 'draft')));
         if (!in_array($mode, ['draft', 'disabled', 'active'], true)) {
             throw new RuntimeException('Invalid hosting service mode selected.');
@@ -47,6 +48,7 @@ function aits_handle_admin_hosting_post(PDO $pdo, array $admin, string $action):
 
     // 2. Update Hosting Plan Price, Duration, Features, or Active Status
     if ($action === 'save_hosting_plan') {
+        aits_require_admin_capability($pdo, $admin, 'manage_pricing');
         $planId        = (int)($_POST['plan_id'] ?? 0);
         $planName      = trim((string)($_POST['plan_name'] ?? ''));
         $priceInr      = round((float)($_POST['price_inr'] ?? 0), 2);
@@ -103,6 +105,7 @@ function aits_handle_admin_hosting_post(PDO $pdo, array $admin, string $action):
 
     // 3. Toggle Package Active / Inactive
     if ($action === 'toggle_hosting_plan') {
+        aits_require_admin_capability($pdo, $admin, 'manage_pricing');
         $planId = (int)($_POST['plan_id'] ?? 0);
         if ($planId <= 0) {
             throw new RuntimeException('Invalid plan ID.');
@@ -116,6 +119,7 @@ function aits_handle_admin_hosting_post(PDO $pdo, array $admin, string $action):
 
     // 4. Update Enquiry Status, Dates, Notes & Provision Customer Validity Record on Approval
     if ($action === 'update_hosting_enquiry') {
+        aits_require_admin_capability($pdo, $admin, 'manage_hosting_orders');
         $enquiryId  = (int)($_POST['enquiry_id'] ?? 0);
         $newStatus  = strtolower(trim((string)($_POST['status'] ?? 'pending')));
         $startDate  = trim((string)($_POST['start_date'] ?? ''));
@@ -267,6 +271,7 @@ function aits_handle_admin_hosting_post(PDO $pdo, array $admin, string $action):
 
     // 5. Update Approved Customer Renewal Status, Activation/Expiry Dates, or Notes
     if ($action === 'update_hosting_customer') {
+        aits_require_admin_capability($pdo, $admin, 'manage_hosting_orders');
         $custId    = (int)($_POST['customer_id'] ?? 0);
         $renStatus = strtolower(trim((string)($_POST['renewal_status'] ?? 'active')));
         $startDate = trim((string)($_POST['start_date'] ?? ''));
@@ -303,6 +308,7 @@ function aits_handle_admin_hosting_post(PDO $pdo, array $admin, string $action):
 
     // 6. Send Explicit Manual Renewal Reminder Email
     if ($action === 'send_hosting_reminder') {
+        aits_require_admin_capability($pdo, $admin, 'manage_hosting_orders');
         $custId = (int)($_POST['customer_id'] ?? 0);
         $stmt = $pdo->prepare('SELECT * FROM hosting_customers WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $custId]);

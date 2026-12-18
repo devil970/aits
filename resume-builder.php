@@ -340,6 +340,11 @@ require_once __DIR__ . '/includes/header.php';
 
                 <!-- Extraction Error / Honest Limitation Fallback -->
                 <div id="resumeExtractErrorBox" class="alert alert-danger rounded-3 mt-3 mb-0 d-none" role="alert"></div>
+
+                <div class="mt-3 p-3 rounded-3 bg-light border extra-small text-secondary">
+                    <i class="bi bi-info-circle-fill text-royal me-1" aria-hidden="true"></i>
+                    <strong>Privacy &amp; Retention Disclosure:</strong> Uploaded resumes are validated server-side, temporarily held inside restricted non-public storage solely to extract text into this form, never accessible via public URLs, and automatically deleted right after extraction (or purged within 15 minutes). Guest builders are not saved on our server unless you sign in and click <em>Save Resume</em>. See our <a href="privacy-policy.php" target="_blank" rel="noopener noreferrer" class="text-royal fw-semibold">Privacy Policy</a>.
+                </div>
             </div>
 
             <!-- Review Before Applying Extracted Details -->

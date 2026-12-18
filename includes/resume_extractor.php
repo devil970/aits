@@ -110,19 +110,26 @@ function aits_validate_and_stage_resume_upload(?array $file): array
     $origName = basename((string)($file['name'] ?? 'resume'));
     $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
 
+    if (preg_match('/\.(php\d*|phtml|phar|exe|sh|bat|cmd|ps1|pl|py|cgi|asp|aspx|jsp|js|html?|svg)\b/i', $origName)) {
+        return ['ok' => false, 'error' => 'Potentially unsafe filename or double extension rejected.'];
+    }
+
     $supportedExts = ['pdf', 'doc', 'docx', 'txt', 'rtf', 'odt', 'jpg', 'jpeg', 'png', 'webp'];
     if ($ext === '' || !in_array($ext, $supportedExts, true)) {
         return ['ok' => false, 'error' => 'Unsupported file format. Supported formats: PDF, DOC, DOCX, TXT, RTF, ODT, JPG, PNG, WEBP.'];
     }
 
-    $head1024 = (string)@file_get_contents($tmpUpload, false, null, 0, 1024);
+    $head1024 = (string)@file_get_contents($tmpUpload, false, null, 0, 2048);
     $head = substr($head1024, 0, 512);
     if ($head === '') {
         return ['ok' => false, 'error' => 'Uploaded file appears empty or unreadable.'];
     }
 
-    // Reject script/HTML payloads disguised inside text/docs
-    if (in_array($ext, ['txt', 'rtf'], true) && preg_match('/<\?(php|=)|<script\b/i', $head)) {
+    // Reject embedded PHP/script payloads disguised inside documents or images
+    if (preg_match('/<\?(?:php|=)|\b__halt_compiler\s*\(/i', $head1024)) {
+        return ['ok' => false, 'error' => 'Potentially unsafe executable script signature detected in uploaded file.'];
+    }
+    if (in_array($ext, ['txt', 'rtf'], true) && preg_match('/<script\b/i', $head1024)) {
         return ['ok' => false, 'error' => 'Potentially unsafe script content detected in uploaded file.'];
     }
 

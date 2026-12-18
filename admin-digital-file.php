@@ -16,6 +16,7 @@ if ($orderId <= 0) {
 
 try {
     $pdo = aits_get_pdo();
+    aits_require_admin_capability($pdo, $admin, 'manage_digital_orders');
     if (!aits_table_exists($pdo, 'digital_service_orders')) {
         http_response_code(404);
         exit('Digital service orders table is not initialized.');

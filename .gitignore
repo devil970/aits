@@ -13,6 +13,8 @@ storage/resume_photos/*
 !storage/resume_photos/.gitkeep
 storage/digital_service_files/*
 !storage/digital_service_files/.gitkeep
+storage/backups/*
+!storage/backups/.gitkeep
 
 # OS / IDE files
 .DS_Store
