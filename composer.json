@@ -1,0 +1,10 @@
+{
+    "name": "aits/atharva-it-services",
+    "description": "AITS - Atharva IT Services Website, Student Portal & Hostinger SMTP Notification System",
+    "type": "project",
+    "require": {
+        "php": ">=8.2",
+        "phpmailer/phpmailer": "^6.9 || ^7.0",
+        "setasign/fpdf": "^1.8"
+    }
+}

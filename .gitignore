@@ -1,0 +1,19 @@
+# Local secret & credential overrides
+includes/db.local.php
+config/smtp.local.php
+config/app.key.php
+.env
+
+# Generated PDFs & uploaded user files
+storage/documents/*.pdf
+!storage/documents/.gitkeep
+storage/resume_tmp/*
+!storage/resume_tmp/.gitkeep
+storage/resume_photos/*
+!storage/resume_photos/.gitkeep
+storage/digital_service_files/*
+!storage/digital_service_files/.gitkeep
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
